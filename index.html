@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0b6e4f"><link rel="icon" href="icon-192.png"><title>حساب مغازه</title>
+<style>
+body{font-family:sans-serif;margin:0;background:#f4f5f7;color:#1c1f24}main{max-width:520px;margin:auto;padding:16px}
+h1{font-size:22px}h2{font-size:17px}.c{background:#fff;border-radius:12px;padding:12px;margin-bottom:12px}
+input,button{font:inherit;box-sizing:border-box;width:100%;padding:12px;margin:4px 0;border-radius:8px;border:1px solid #ccd}
+button{background:#0b6e4f;color:#fff;border:0;cursor:pointer}button.s{background:#e8eaee;color:#1c1f24}
+.r{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #eee}.r button{width:auto;margin:0;padding:6px 10px}
+</style></head><body><main id="m"></main><script>
+const KEY='hesab-v1',m=document.getElementById('m');
+let d={customers:[],orders:[],pays:[],costs:[]},cur=null;
+try{d=JSON.parse(localStorage.getItem(KEY))||d}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){alert('ذخیره نشد! از اطلاعات پشتیبان بگیر.')}}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const num=s=>{const t=String(s).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[,٬\s]/g,'');return /^\d+$/.test(t)?+t:NaN};
+const money=n=>n.toLocaleString('fa-IR')+' تومان';
+const month=t=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{year:'numeric',month:'long'}).format(t);
+const day=t=>new Intl.DateTimeFormat('fa-IR-u-ca-persian').format(t);
+const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
+const debt=id=>sum(d.orders.filter(o=>o.c===id),o=>o.price)-sum(d.pays.filter(p=>p.c===id),p=>p.amount);
+const debtLine=id=>{const n=debt(id);return n>=0?'بدهی: '+money(n):'طلب مشتری از شما: '+money(-n)};
+const row=(text,kind,i)=>`<div class="r"><span>${text}</span><button class="s" onclick="del('${kind}',${i})">حذف</button></div>`;
+const list=(kind,filter,fmt)=>d[kind].map((x,i)=>[x,i]).filter(([x])=>filter(x)).reverse().map(([x,i])=>row(fmt(x),kind,i)).join('')||'<p>هنوز چیزی ثبت نشده</p>';
+function render(){
+ if(cur!==null){const c=d.customers.find(x=>x.id===cur),mine=k=>d[k].filter(x=>x.c===cur&&month(x.t)===month(Date.now()));
+  m.innerHTML=`<button class="s" onclick="cur=null;render()">بازگشت</button><h1>${esc(c.name)}</h1><div class="c"><b>${debtLine(cur)}</b><br>خرید این ماه: ${money(sum(mine('orders'),x=>x.price))}<br>پرداختی این ماه: ${money(sum(mine('pays'),x=>x.amount))}<br>سود این ماه از او: <span dir="auto">${money(sum(mine('orders'),x=>x.price-x.buy))}</span></div>
+  <div class="c"><h2>سفارش جدید</h2><input id="item" placeholder="چی سفارش داد؟"><input id="qty" inputmode="numeric" placeholder="تعداد"><input id="price" inputmode="numeric" placeholder="مبلغ کل فروش (تومان)"><input id="buy" inputmode="numeric" placeholder="قیمت خرید کل برای خودت (تومان)"><input id="paid" inputmode="numeric" placeholder="همین الان چقدر داد؟ (اگر نسیه است خالی بگذار)"><button onclick="addOrder()">ثبت سفارش</button></div>
+  <div class="c"><h2>دریافت پول</h2><input id="amount" inputmode="numeric" placeholder="مبلغ (تومان)"><button onclick="addPay()">ثبت پرداخت</button></div>
+  <div class="c"><h2>سفارش‌ها</h2>${list('orders',o=>o.c===cur,o=>`${day(o.t)} · ${esc(o.item)} × ${o.qty.toLocaleString('fa-IR')} · ${money(o.price)}`)}</div>
+  <div class="c"><h2>پرداخت‌ها</h2>${list('pays',p=>p.c===cur,p=>`${day(p.t)} · ${money(p.amount)}`)}</div>`;return}
+ const now=month(Date.now()),inM=x=>month(x.t)===now,o=d.orders.filter(inM);
+ const profit=sum(o,x=>x.price-x.buy)-sum(d.costs.filter(inM),x=>x.amount);
+ m.innerHTML=`<h1>حساب مغازه</h1><div class="c"><h2>${now}</h2>فروش: ${money(sum(o,x=>x.price))}<br>سود فروش: <span dir="auto">${money(sum(o,x=>x.price-x.buy))}</span><br>هزینه‌ها: ${money(sum(d.costs.filter(inM),x=>x.amount))}<br>دریافتی: ${money(sum(d.pays.filter(inM),x=>x.amount))}<br>سود خالص: <b dir="auto">${money(profit)}</b><br>کل طلب شما از مشتری‌ها: ${money(sum(d.customers,c=>Math.max(debt(c.id),0)))}</div>
+ <div class="c"><h2>مشتری‌ها</h2>${[...d.customers].sort((a,b)=>a.name.localeCompare(b.name,'fa')).map(c=>`<button class="s" onclick="cur=${c.id};render()">${esc(c.name)} · ${debtLine(c.id)}<br><small>پرداخت این ماه: ${money(sum(d.pays.filter(p=>p.c===c.id&&inM(p)),p=>p.amount))}</small></button>`).join('')}<input id="name" placeholder="اسم مشتری جدید"><button onclick="addCustomer()">افزودن مشتری</button></div>
+ <div class="c"><h2>هزینه‌های مغازه</h2><input id="title" placeholder="بابت چی؟ (اجاره، قبض...)"><input id="cost" inputmode="numeric" placeholder="مبلغ (تومان)"><button onclick="addCost()">ثبت هزینه</button>${list('costs',inM,x=>`${esc(x.title)} · ${money(x.amount)}`)}</div>
+ <div class="c"><h2>پشتیبان</h2><button class="s" onclick="backup()">دانلود پشتیبان</button><label>بازیابی از فایل:<input type="file" accept=".json" onchange="restore(this.files[0])"></label></div>`}
+const v=id=>document.getElementById(id).value.trim();
+function done(){save();render()}
+function bad(){alert('لطفاً همه‌ی خانه‌ها را درست پر کن.')}
+function addCustomer(){if(!v('name'))return bad();d.customers.push({id:Date.now(),name:v('name')});done()}
+function addOrder(){const q=num(v('qty')),p=num(v('price')),b=num(v('buy')),a=v('paid')?num(v('paid')):0;if(!v('item')||[q,p,b,a].some(isNaN))return bad();d.orders.push({c:cur,item:v('item'),qty:q,price:p,buy:b,t:Date.now()});if(a)d.pays.push({c:cur,amount:a,t:Date.now()});done()}
+function addPay(){const a=num(v('amount'));if(isNaN(a))return bad();d.pays.push({c:cur,amount:a,t:Date.now()});done()}
+function addCost(){const a=num(v('cost'));if(!v('title')||isNaN(a))return bad();d.costs.push({title:v('title'),amount:a,t:Date.now()});done()}
+function del(k,i){if(confirm('حذف شود؟')){d[k].splice(i,1);done()}}
+function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));a.download='hesab-backup.json';a.click()}
+async function restore(f){try{const x=JSON.parse(await f.text());if(!['customers','orders','pays','costs'].every(k=>Array.isArray(x[k])))throw 0;if(confirm('اطلاعات فعلی جایگزین شود؟')){d=x;done()}}catch(e){alert('فایل پشتیبان معتبر نیست.')}}
+render();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+</script></body></html>
